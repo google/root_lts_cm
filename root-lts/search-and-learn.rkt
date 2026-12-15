@@ -436,13 +436,16 @@ limitations under the License.|#
   ;;; New contexts on the solution path found during the search are also not used to calculate
   ;;; the gradient, but will be used to augment the cdb so as to be used on subsequent iterations.
 
-  ;; Use the callback to update the gradient for negative examples during the search.
-  (define (make-get-p-acts+log-ut #:! ctx-callback)
+  ;; Search uses `policy-ε-mix` so the search and `p-act-seq` (which drives the LSE softmax
+  ;; ancestor weights) use the strictly-positive behaviour policy, while the cross-entropy
+  ;; gradient replay (`p - e_{a*}`) uses `ε-mix = 0.0` (raw softmax) so ε-mix does not inject
+  ;; a constant DC bias into converged policy logits under AdamW.
+  (define (make-get-p-acts+log-ut #:! ctx-callback #:! ε-mix)
     (define cdb-get-p-acts+log-ut
       (CDB-predictor
        #:collect-contexts collect-contexts
        #:cdb cdb
-       #:policy-ε-mix policy-ε-mix
+       #:policy-ε-mix ε-mix
        #:ctx-callback ctx-callback))
     (if lts?
         (lts-rerooter-wrapper cdb-get-p-acts+log-ut)
@@ -464,6 +467,7 @@ limitations under the License.|#
                   #:result-collect '(act-seq p-act-seq vt-seq raw-vt-seq)
                   #:get-p-acts+log-ut
                   (make-get-p-acts+log-ut
+                   #:ε-mix policy-ε-mix
                    #:ctx-callback
                    (and collect-gradients?
                         (not (CDB-empty? cdb))
@@ -518,7 +522,7 @@ limitations under the License.|#
           #:act-seq act-seq
           #:collect '(act-seq)
           #:get-p-acts+log-ut
-          (make-get-p-acts+log-ut #:ctx-callback pos-callback)))
+          (make-get-p-acts+log-ut #:ε-mix 0.0 #:ctx-callback pos-callback)))
 
        (assert (result-solved? replay-result))
        (assert (equal? (dict-ref replay-result 'act-seq) act-seq))
@@ -537,7 +541,8 @@ limitations under the License.|#
           #:get-p-acts+log-ut
           ;; Note: ctx-callback runs inside CDB-predictor before any outer wrapper,
           ;; so it observes the raw CDB policy and rerooter outputs.
-          (make-get-p-acts+log-ut #:ctx-callback (ctx-callback/collect-new-contexts
+          (make-get-p-acts+log-ut #:ε-mix 0.0
+                                  #:ctx-callback (ctx-callback/collect-new-contexts
                                                   #:cdb cdb
                                                   #:collect-ctxs-seq-in &ctxs-hashes))))
 

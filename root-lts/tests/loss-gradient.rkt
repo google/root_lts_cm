@@ -518,3 +518,77 @@ limitations under the License.|#
   (close-shm-flvector w-grad)
   (close-shm-flvector π-grad)
   (close-CDB cdb))
+
+;; 5. Verify policy-ε-mix does not leak into positive-example / LTS cross-entropy gradient replay:
+;;    On a converged policy (logit gap 50.0 => π_raw(a*) = 1.0), search must still record the
+;;    mixed behaviour policy 1 - ε*(1 - 1/b) in p-act-seq, while the CE policy gradient must be 0.0.
+(for ([lts? (in-list '(#f #t))])
+  (define ε-mix 0.01)
+  (define expected-p-beh (- 1.0 (* ε-mix (- 1.0 (/ 1.0 3.0)))))
+  (define cdb (make-test-cdb βw-depth0))
+  (define πmat (CDB-policy-matrix cdb))
+  (define sol-acts #(1 0 1 2))
+  (for ([r (in-range 4)])
+    (define a* (vector-ref sol-acts r))
+    (for ([a (in-range 3)])
+      (matrix-set! πmat r a (if (= a a*) 50.0 0.0))))
+
+  (define pass1-res
+    (search+update-gradient! test-dom '()
+                             #:problem-idx 0
+                             #:problem-weight #f
+                             #:prev-act-seq #f
+                             #:prev-solution-iter #f
+                             #:prev-solution-log-u<T #f
+                             #:rerooter-gradient #f
+                             #:policy-gradient #f
+                             #:max-visits 200
+                             #:visits-slack-factor 1.0
+                             #:collect-contexts collect-contexts
+                             #:cdb cdb
+                             #:policy-ε-mix ε-mix
+                             #:learn-βw-depth? #t
+                             #:lts? lts?
+                             #:wt-robust? #t
+                             #:pruning? #f))
+  (check-true (result-solved? pass1-res))
+  (define act-seq (dict-ref pass1-res 'act-seq))
+  (check-equal? act-seq (fxvector 1 0 1 2))
+  (for ([p (in-flvector (dict-ref pass1-res 'p-act-seq))]
+        [d (in-naturals)])
+    (check-= p expected-p-beh 1e-12
+             (format "Pass 1 (lts?=~a) p-act-seq[~a] uses mixed behaviour policy" lts? d)))
+
+  (define w-grad (and (not lts?) (make-gradient-vector (CDB-rerooter-matrix cdb))))
+  (define π-grad (make-gradient-vector (CDB-policy-matrix cdb)))
+  (define pass2-res
+    (search+update-gradient! test-dom '()
+                             #:problem-idx 0
+                             #:problem-weight 1.0
+                             #:prev-act-seq act-seq
+                             #:prev-solution-iter (dict-ref pass1-res 'solution-iter)
+                             #:prev-solution-log-u<T (and (not lts?)
+                                                          (dict-ref pass1-res 'solution-log-u<T))
+                             #:rerooter-gradient w-grad
+                             #:policy-gradient π-grad
+                             #:max-visits 200
+                             #:visits-slack-factor 1.0
+                             #:collect-contexts collect-contexts
+                             #:cdb cdb
+                             #:policy-ε-mix ε-mix
+                             #:learn-βw-depth? #t
+                             #:lts? lts?
+                             #:wt-robust? #t
+                             #:pruning? #f))
+  (unless lts?
+    (for ([p (in-flvector (dict-ref pass2-res 'p-act-seq))]
+          [d (in-naturals)])
+      (check-= p expected-p-beh 1e-12
+               (format "Pass 2 Root-LTS p-act-seq[~a] uses mixed behaviour policy" d))))
+  (for ([i (in-range (shm-flvector-length π-grad))])
+    (check-= (shm-flvector-ref π-grad i) 0.0 1e-15
+             (format "Converged CE policy gradient[~a] must be 0 (lts?=~a)" i lts?)))
+
+  (when w-grad (close-shm-flvector w-grad))
+  (close-shm-flvector π-grad)
+  (close-CDB cdb))

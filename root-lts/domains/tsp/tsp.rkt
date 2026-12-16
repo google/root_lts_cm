@@ -153,10 +153,12 @@ limitations under the License.|#
 
 (define (make-tsp-state #:! agent-row #:! agent-col #:! n-cities #:! start-city)
   (define state (make-bytes (+ 4 (quotient (+ n-cities 7) 8)) 0))
-  (bytes-set! state 2 (or start-city 255))
-
-  (set-tsp-state-remaining! state (- n-cities (if start-city 1 0)))
+  (bytes-set! state 2 255)
+  (set-tsp-state-remaining! state n-cities)
   (set-tsp-state-agent! state agent-row agent-col)
+  (when start-city
+    (assert (and (exact-integer? start-city) (<= 0 start-city (- n-cities 1))) start-city n-cities)
+    (set-city-visited! state start-city))
   state)
 
 ;===============================;
@@ -434,5 +436,22 @@ limitations under the License.|#
   (let ()
     (define pb (generate-serial-problem 10))
     (define t (problem-string->tsp pb))
-    (check-equal? t (serial->tsp (tsp->serial t)))))
+    (check-equal? t (serial->tsp (tsp->serial t))))
+
+  ;; Starting directly on a city must mark start-city visited in the bitmask (matching upstream tsp_base.cpp)
+  (let ()
+    ;; 1x2 board: agent at start city (07) at (0,0), unvisited city (03) at (0,1)
+    (define t0 (problem-string->tsp "1|2|07|03"))
+    (define st0 (tsp-state t0))
+    (check-equal? (tsp-state-start-city st0) 0)
+    (check-equal? (tsp-state-remaining st0) 1)
+    (check-true (city-visited? st0 0))
+    (check-false (city-visited? st0 1))
+    (check-false (tsp-solution? t0))
+    (define t1 (do-action t0 3)) ; right to city 1
+    (check-equal? (tsp-state-remaining (tsp-state t1)) 0)
+    (check-true (city-visited? (tsp-state t1) 1))
+    (check-false (tsp-solution? t1))
+    (define t2 (do-action t1 1)) ; left back to start city 0
+    (check-true (tsp-solution? t2))))
 

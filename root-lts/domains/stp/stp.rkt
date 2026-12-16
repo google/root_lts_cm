@@ -205,7 +205,8 @@ limitations under the License.|#
   (for ([b (in-bytes bts)])
     (collect-context! (+ enc0-base b)))
 
-  ;; 3x3 window around blank (matching `(< -1 idx N²)` fallback to blank = 0)
+  ;; 3x3 window around blank using a simplified 1D bounds check `(< -1 idx N²)`:
+  ;; left/right border offsets wrap to the adjacent row, and out-of-range flat indices map to 0.
   (define-syntax-rule (cell dr dc)
     (let ([idx (+ (* (+ row0 dr) n-cols) (+ col0 dc))])
       (if (< -1 idx N²) (bytes-ref bts idx) 0)))

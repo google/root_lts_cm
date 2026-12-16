@@ -18,6 +18,7 @@ limitations under the License.|#
 
 (require racket/dict
          racket/list
+         racket/string
          racket/unsafe/ops
          "../../from-lts-cm/byte-board.rkt"
          "../../from-lts-cm/encode.rkt"
@@ -166,6 +167,30 @@ Each of the last 12 elements is a side index with its orientation (1 in 2).
 (define (get-visited-key cub _nd)
   (cube-bytes cub))
 
+;; Formats the 6 faces as a readable unfolded net (U / L F R B / D) using color indices 0..5.
+(define (cube->string cub)
+  (define faces (cube->face-boards cub))
+  (define-values (up front right back left down) (apply values faces))
+  (define (face-rows brd)
+    (for/list ([r (in-range 3)])
+      (string-join (for/list ([c (in-range 3)])
+                     (number->string (board-ref brd r c)))
+                   " ")))
+  (define pad "      ")
+  (define (indent rows)
+    (for/list ([row (in-list rows)])
+      (string-append pad row)))
+  (string-join
+   (append
+    (indent (face-rows up))
+    (for/list ([l (in-list (face-rows left))]
+               [f (in-list (face-rows front))]
+               [r (in-list (face-rows right))]
+               [b (in-list (face-rows back))])
+      (string-join (list l f r b) " "))
+    (indent (face-rows down)))
+   "\n"))
+
 ;==============;
 ;=== Domain ===;
 ;==============;
@@ -176,7 +201,7 @@ Each of the last 12 elements is a side index with its orientation (1 in 2).
              #:transition do-action
              #:solved? cube-solution?
              #:make-solved-state make-solved-cube
-             #:state->string (λ (cub) (bytes->string/utf-8 (cube-bytes cub)))
+             #:state->string cube->string
              #:serialize cube-bytes
              #:deserialize bytes->cube
              #:get-visited-key (λ (state) (get-visited-key state #f))
@@ -275,7 +300,15 @@ Each of the last 12 elements is a side index with its orientation (1 in 2).
   ;; Check the final state of a fixed sequence of actions
   (check-equal?
    (move* (make-solved-cube) '(6 1 7 3 5 4 8 4 7 7 6 9 1 7 5 3 9 11 6 7 0 1 2 3 4 5 6 7 8 9 10 11))
-   (cube #"\20\2\5\r\27\6\v\23\0344\31+!\37%(1:7-")))
+   (cube #"\20\2\5\r\27\6\v\23\0344\31+!\37%(1:7-"))
+
+  ;; Check cube->string produces readable ASCII (no raw control characters)
+  (let ([s (cube->string (make-solved-cube))])
+    (check-pred string? s)
+    (check-true (for/and ([ch (in-string s)])
+                  (or (char=? ch #\newline)
+                      (<= 32 (char->integer ch) 126))))
+    (check-equal? (length (string-split s "\n")) 9)))
 
 (module+ drracket
   (require "../../context-model.rkt")

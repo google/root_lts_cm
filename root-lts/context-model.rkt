@@ -20,8 +20,9 @@ limitations under the License.|#
 
 (provide (all-defined-out))
 
-;;; Contexts are encoded as Racket fixnum (60 bits) so as to use a fast hash from arbitrary
-;;; fixnum to a row in the CDB matrices — see  "cdb.rkt".
+;;; Contexts are encoded as non-negative fixnums within 53 bits ([0, 2^53 - 1], exact IEEE-754 double
+;;; integer precision) so as to pass them directly to C via flvectors and hash them into CDB matrices —
+;;; see "cdb.rkt" and "collector.rkt".
 ;;;
 ;;; See also  "from-lts-cm/byte-board.rkt" and "from-lts-cm/encode.rkt".
 ;;;

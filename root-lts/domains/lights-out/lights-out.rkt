@@ -45,19 +45,19 @@ limitations under the License.|#
   (lights/kw brd))
 
 (define (make-solved-lights)
-  (make-board game-width game-width 0))
+  (board->lights (make-board game-width game-width 0)))
 
 (define (make-random-lights n)
   (define lo (make-solved-lights))
   (for ([i n]) (do-action! lo (random n-actions)))
-  (board->lights lo))
+  lo)
 
 (define lights->string board->string)
 
 (define (collect-contexts lo _nd collect-context!)
   (define row0 (quotient game-width 2))
   (define col0 (quotient game-width 2))
-  ;; 3x3 tiling of the whole board, no overlap.
+  ;; Overlapping 3x3 relative tiling covering the whole 7x7 board (25 tiles).
   ;; Just this tiling is sufficient to find a fast policy.
   ;; Although we use a 'relative' tiling, it's relative to the fixed center,
   ;; so this amounts to an 'absolute' tiling.
@@ -85,7 +85,7 @@ limitations under the License.|#
       (board-set! lo r c (- 1 (board-ref lo r c))))))
 
 (define (do-action lo act)
-  (define lo2 (board-copy lo))
+  (define lo2 (board->lights (board-copy lo)))
   (do-action! lo2 act)
   lo2)
 
@@ -134,7 +134,12 @@ limitations under the License.|#
 (module+ test
   (require rackunit)
 
+  (define lo-solved (make-solved-lights))
+  (check-pred lights? lo-solved)
+  (check-pred lights? (do-action lo-solved 0))
+  (check-pred lights? (make-uniform-random-lights #:proba-switch 0.5))
   (define lo (make-random-lights 10))
+  (check-pred lights? lo)
   (check-equal? lo
                 (spec->lights (lights->spec lo))))
 

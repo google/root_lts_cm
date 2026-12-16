@@ -418,11 +418,14 @@ limitations under the License.|#
 
   (define βw-depth-optim
     (and learn-βw-depth?
-         (make-scalar-adam #:init-val (CDB-βw-depth cdb)
-                           #:η0 βw-depth-η0
-                           #:γ1 adam-β1
-                           #:γ2 adam-β2
-                           #:ε 1.e-8)))
+         (let ([β-low (fllog (real->double-flonum ε-low))])
+           (make-scalar-adam #:init-val (CDB-βw-depth cdb)
+                             #:η0 βw-depth-η0
+                             #:γ1 adam-β1
+                             #:γ2 adam-β2
+                             #:ε 1.e-8
+                             #:val-low β-low
+                             #:val-high (fl- β-low)))))
 
   (define (run-tests #:! bootstrap-iter)
     (run-test-problems #:sched sched

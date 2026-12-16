@@ -35,14 +35,20 @@ limitations under the License.|#
                      [momentum #:mutable]
                      [√ema-g² #:mutable]
                      [step #:mutable]
-                     η0 γ1 γ2 ε)
+                     η0 γ1 γ2 ε val-low val-high)
   #:transparent)
 
-(define (make-scalar-adam #:! init-val #:! η0 #:! γ1 #:! γ2 #:! ε)
+(define (make-scalar-adam #:! init-val #:! η0 #:! γ1 #:! γ2 #:! ε #:! val-low #:! val-high)
   (unless (and (real? init-val) (rational? init-val))
     (error 'make-scalar-adam "Expected finite real init-val, got: ~v" init-val))
   (unless (and (real? η0) (rational? η0) (> η0 0.0))
     (error 'make-scalar-adam "Expected finite positive η0, got: ~v" η0))
+  (unless (and (real? val-low) (rational? val-low)
+               (real? val-high) (rational? val-high)
+               (<= val-low val-high))
+    (error 'make-scalar-adam "Expected finite val-low <= val-high, got: ~v, ~v" val-low val-high))
+  (unless (<= val-low init-val val-high)
+    (error 'make-scalar-adam "Initial value ~v outside bounds [~v, ~v]" init-val val-low val-high))
   (scalar-adam (real->double-flonum init-val)
                0.0
                0.0
@@ -50,12 +56,14 @@ limitations under the License.|#
                (real->double-flonum η0)
                (real->double-flonum γ1)
                (real->double-flonum γ2)
-               (real->double-flonum ε)))
+               (real->double-flonum ε)
+               (real->double-flonum val-low)
+               (real->double-flonum val-high)))
 
 (define (scalar-adam-step! #:! state #:! grad)
   (unless (and (flonum? grad) (rational? grad))
     (error 'scalar-adam-step! "Expected finite flonum grad, got: ~v" grad))
-  (match-define (scalar-adam old-val old-mt old-vt old-step η0 γ1 γ2 ε) state)
+  (match-define (scalar-adam old-val old-mt old-vt old-step η0 γ1 γ2 ε val-low val-high) state)
   (define new-step (+ old-step 1))
   (define nt (fx->fl new-step))
   (define new-mt (fl+ (fl* γ1 old-mt) (fl* (fl- 1.0 γ1) grad)))
@@ -64,9 +72,10 @@ limitations under the License.|#
   (define corrected-mt (fl/ new-mt (fl- 1.0 (flexpt γ1 nt))))
   (define corrected-vt (fl/ new-vt (flsqrt (fl- 1.0 (flexpt γ2 nt)))))
   (define step-delta (fl* η0 (fl/ corrected-mt (fl+ ε corrected-vt))))
-  (define new-val (fl- old-val step-delta))
-  (unless (rational? new-val)
-    (error 'scalar-adam-step! "Non-rational updated value ~v (old-val=~v, grad=~v)" new-val old-val grad))
+  (define raw-val (fl- old-val step-delta))
+  (unless (rational? raw-val)
+    (error 'scalar-adam-step! "Non-rational updated value ~v (old-val=~v, grad=~v)" raw-val old-val grad))
+  (define new-val (flproject val-low raw-val val-high))
   (set-scalar-adam-val! state new-val)
   (set-scalar-adam-momentum! state new-mt)
   (set-scalar-adam-√ema-g²! state new-vt)
@@ -183,7 +192,19 @@ limitations under the License.|#
 (module+ test
   (require rackunit)
   ;; Zero gradient on step 1 (old-vt = 0.0, grad = 0.0) must leave val unchanged without NaN
-  (define s (make-scalar-adam #:init-val 0.5 #:η0 0.01 #:γ1 0.7 #:γ2 0.9 #:ε 1.e-8))
+  (define s (make-scalar-adam #:init-val 0.5 #:η0 0.01 #:γ1 0.7 #:γ2 0.9 #:ε 1.e-8
+                              #:val-low -1.0 #:val-high 1.0))
   (check-= (scalar-adam-step! #:state s #:grad 0.0) 0.5 0.0)
-  (check-true (< (scalar-adam-step! #:state s #:grad 1.0) 0.5)))
+  (check-true (< (scalar-adam-step! #:state s #:grad 1.0) 0.5))
+  ;; Value must be clamped to [val-low, val-high]
+  (define s-lo (make-scalar-adam #:init-val -0.95 #:η0 0.5 #:γ1 0.7 #:γ2 0.9 #:ε 1.e-8
+                                 #:val-low -1.0 #:val-high 1.0))
+  (check-= (scalar-adam-step! #:state s-lo #:grad 1.0) -1.0 0.0)
+  (define s-hi (make-scalar-adam #:init-val 0.95 #:η0 0.5 #:γ1 0.7 #:γ2 0.9 #:ε 1.e-8
+                                 #:val-low -1.0 #:val-high 1.0))
+  (check-= (scalar-adam-step! #:state s-hi #:grad -1.0) 1.0 0.0)
+  ;; Out-of-bounds init-val must error
+  (check-exn exn:fail?
+             (λ () (make-scalar-adam #:init-val 2.0 #:η0 0.01 #:γ1 0.7 #:γ2 0.9 #:ε 1.e-8
+                                     #:val-low -1.0 #:val-high 1.0))))
 

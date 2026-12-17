@@ -201,11 +201,20 @@ limitations under the License.|#
 
 (define _shm_open
   (get-ffi-obj 'shm_open #f
-               (_fun #:save-errno 'posix
-                     #;name:  _bytes/nul-terminated
-                     #;flags: _shm_open_flags
-                     #;mode:  _mode_t
-                     -> _int)))
+               (if is-mac?
+                   ;; macOS declares `int shm_open(const char *, int, ...)` (variadic);
+                   ;; on Apple Silicon (aarch64-macosx), variadic args must be passed on the stack.
+                   (_fun #:save-errno 'posix
+                         #:varargs-after 2
+                         #;name:  _bytes/nul-terminated
+                         #;flags: _shm_open_flags
+                         #;mode:  _mode_t
+                         -> _int)
+                   (_fun #:save-errno 'posix
+                         #;name:  _bytes/nul-terminated
+                         #;flags: _shm_open_flags
+                         #;mode:  _mode_t
+                         -> _int))))
 
 (define slash-int (char->integer #\/))
 
@@ -324,15 +333,14 @@ limitations under the License.|#
   (define name
     (string->bytes/utf-8
      (if is-mac?
-         ;; macOS has a strict 30-character limit for POSIX shared memory names!
-         ;; - 40 bits of microseconds = 10 hex characters (covers a 34.8 years rollover cycle)
-         ;; - Guaranteed 6 hex characters of random entropy by bounding range to [0x100000, 0xffffff]
-         ;; e.g. "/m-54321-0-1a876943bb-bb38a0" is ~28 chars, completely unique and safe.
-         (format "/m-~a-~a-~a-~a"
-                 (getpid)
-                 shared-idx
-                 (number->string (modulo (inexact->exact (floor (* 1000 (current-inexact-milliseconds)))) (expt 2 40)) 16)
-                 (number->string (+ 1048576 (random 15728640)) 16))
+         ;; macOS has a strict 30-character limit (PSHMNAMLEN = 31) for POSIX shared memory names.
+         ;; Hex-encoding pid (<=5), shared-idx (<=5 up to 1M), 32-bit us timestamp (<=8), and
+         ;; 16-bit random (4) keeps the total length <= 27 chars even on long multi-boot runs.
+         (format "/m~a-~a-~a-~a"
+                 (number->string (getpid) 16)
+                 (number->string shared-idx 16)
+                 (number->string (modulo (inexact->exact (floor (* 1000 (current-inexact-milliseconds)))) (expt 2 32)) 16)
+                 (number->string (+ #x1000 (random #xf000)) 16))
          ;; Linux standard prefix (highly unique naming useful for determinism):
          (format "/~a-~a-~a-~a-~a"
                  name-prefix

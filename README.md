@@ -1,7 +1,9 @@
 # Root-LTS (√LTS)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Paper](https://img.shields.io/badge/arXiv-2612.27053-b31b1b.svg)](https://arxiv.org/abs/2612.27053)
 [![Paper](https://img.shields.io/badge/arXiv-2412.05196-b31b1b.svg)](https://arxiv.org/abs/2412.05196)
+
 
 **Root-LTS (√LTS)** is an efficient search-and-learning algorithm for deterministic combinatorial environments based on Levin Tree Search with Context Models (LTS+CM).
 
@@ -13,9 +15,9 @@ It can be orders of magnitude faster than LTS.
 
 For theoretical foundations and empirical evaluations, see the paper:
 
-> **Exponential Speedups by Rerooting Levin Tree Search**\
+> **Search-and-Learn Faster by Rerooting Levin Tree Search**\
 > Laurent Orseau, Marcus Hutter, and Levi H. S. Lelis\
-> [arXiv:2412.05196 [cs.AI]](https://arxiv.org/abs/2412.05196)
+> [arXiv:2612.27053 [cs.AI]](https://arxiv.org/abs/2612.27053)
 
 ---
 
@@ -142,16 +144,15 @@ Exact copy-pastable commands (including the full path to the run's `.rktd` log f
 If you use this codebase or find Root-LTS useful in your research, please cite:
 
 ```bibtex
-@misc{orseau2025exponentialspeedupsrerootinglevin,
-      title={Exponential Speedups by Rerooting Levin Tree Search},
+@misc{orseau2026searchandlearnfasterrerootinglevin,
+      title={Search-and-Learn Faster by Rerooting Levin Tree Search}, 
       author={Laurent Orseau and Marcus Hutter and Levi H. S. Lelis},
-      year={2025},
-      eprint={2412.05196},
+      year={2026},
+      eprint={2612.27053},
       archivePrefix={arXiv},
       primaryClass={cs.AI},
-      url={https://arxiv.org/abs/2412.05196},
-}
-```
+      url={https://arxiv.org/abs/2612.27053}, 
+}```
 
 ---
 

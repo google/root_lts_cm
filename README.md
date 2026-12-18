@@ -152,7 +152,8 @@ If you use this codebase or find Root-LTS useful in your research, please cite:
       archivePrefix={arXiv},
       primaryClass={cs.AI},
       url={https://arxiv.org/abs/2612.27053}, 
-}```
+}
+```
 
 ---
 
